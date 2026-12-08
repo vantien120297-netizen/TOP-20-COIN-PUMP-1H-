@@ -136,7 +136,6 @@ function notifyAndroidV2Style(rows) {
           const title = coin.early ? 'EARLY PUMP RADAR' : 'COIN PUMP 1H';
           const options = {
             body: `${coin.symbol} tăng ${coin.change1h.toFixed(2)}%/1H · Volume ${coin.volumeSpike.toFixed(1)}x`,
-            icon: './icons/icon-192.png'
           };
           if ('serviceWorker' in navigator) {
             navigator.serviceWorker.ready.then(registration => registration.showNotification(title, options)).catch(() => {});
