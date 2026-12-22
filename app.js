@@ -50,7 +50,7 @@ async function updateSignalHistory(rows) {
   const bySymbol = new Map(rows.map(row => [row.symbol, row]));
   const signals = await readSignals();
   for (const signal of signals) {
-    if (signal.outcome !== 'PENDING') continue;
+    if (signal.monitoringComplete) continue;
     const row = bySymbol.get(signal.symbol);
     if (!row) continue;
     const move = percentMove(row.price, signal.entryPrice);
@@ -67,10 +67,11 @@ async function updateSignalHistory(rows) {
     if (signal.firstHit) {
       signal.outcome = signal.firstHit.outcome;
       signal.outcomeAt = signal.firstHit.at;
-    } else if (elapsed >= EVALUATION_MINUTES) {
+    } else if (elapsed >= EVALUATION_MINUTES && signal.outcome === 'PENDING') {
       signal.outcome = 'EXPIRED';
       signal.outcomeAt = now;
     }
+    if (elapsed >= EVALUATION_MINUTES) signal.monitoringComplete = true;
     signal.lastObservedAt = now;
     await writeSignal(signal);
   }
@@ -93,6 +94,7 @@ async function updateSignalHistory(rows) {
       breakout: row.breakout,
       outcome: 'PENDING',
       outcomeAt: null,
+      monitoringComplete: false,
       maxMove: 0,
       minMove: 0,
       firstHit: null,
