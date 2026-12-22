@@ -19,6 +19,21 @@
 </div><p class="filter-note">Hai bộ lọc kết hợp đồng thời. Điểm tin cậy là thang đánh giá kỹ thuật heuristic, không phải xác suất thắng.</p></section>
 <section><div class="section-title"><span>⚡ EARLY RADAR</span><small>+2%/1H · VOL ≥ 2x</small></div><div id="early" class="list empty">Đang chờ dữ liệu Binance…</div></section>
 <section><div class="section-title"><span>🏆 TOP 20 · TĂNG MẠNH 1H</span><small>USDT SPOT</small></div><div id="top" class="list empty">Đang quét thị trường…</div></section>
+
+<section class="performance" id="performance">
+  <div class="section-title"><span>📊 PUMP PERFORMANCE</span><small>THỐNG KÊ LỊCH SỬ</small></div>
+  <div class="performance-grid">
+    <div class="perf-card"><small>TỔNG TÍN HIỆU</small><b id="historyTotal">0</b></div>
+    <div class="perf-card"><small>TỶ LỆ THÀNH CÔNG</small><b id="historyRate">—</b></div>
+    <div class="perf-card"><small>THÀNH CÔNG</small><b id="historyWins" class="positive">0</b></div>
+    <div class="perf-card"><small>THẤT BẠI</small><b id="historyLosses" class="negative">0</b></div>
+    <div class="perf-card"><small>ĐANG THEO DÕI</small><b id="historyPending">0</b></div>
+  </div>
+  <p class="filter-note" id="historySample">Tỷ lệ tính trên tín hiệu đã kết luận, không tính tín hiệu đang theo dõi.</p>
+  <div class="history-actions"><button id="exportHistory">XUẤT LỊCH SỬ CSV</button><span>Giữ dữ liệu trên thiết bị này</span></div>
+  <div class="history-table-wrap"><table class="history-table"><thead><tr><th>Coin</th><th>Thời điểm</th><th>Giá vào</th><th>Radar</th><th>Confidence</th><th>MFE / MAE</th><th>Kết quả</th></tr></thead><tbody id="historyRows"><tr><td colspan="7">Đang tải lịch sử…</td></tr></tbody></table></div>
+  <p class="filter-note">Quy tắc đánh giá: thành công khi giá quan sát tăng +3% trước khi giảm -2%; thất bại khi giảm -2% trước khi tăng +3%. Hết 60 phút chưa chạm ngưỡng được ghi là hết hạn, không tính vào tỷ lệ thắng. Mốc giá được ghi theo chu kỳ quét 60 giây khi ứng dụng hoạt động.</p>
+</section>
 <section class="legend"><b>QUY TẮC RADAR</b><p><em>PUMP:</em> tăng ≥ 5%/1H và Volume Spike ≥ 2x.</p><p><em>EARLY:</em> tăng ≥ 2%/1H, Volume Spike ≥ 2x, ngoài Top 100 tăng 24h.</p><p><em>BREAKOUT:</em> giá hiện tại vượt đỉnh 20 nến 1 phút đã đóng.</p><p>Radar Score 0–100 là điểm đánh giá theo quy tắc, không phải dự đoán chắc chắn.</p></section>
 <div id="alert" class="alert hidden"></div><div class="footnote">Dữ liệu công khai từ Binance. Không kết nối tài khoản, không đặt lệnh, không cần API key.</div>
 </main><script src="app.js"></script><script>if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');</script></body></html>
