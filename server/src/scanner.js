@@ -1,5 +1,5 @@
 import {
-  addSignal, getActiveSignals, getSignals, saveSignalProgress, setState
+  addSignal, getMonitoredSignals, getSignals, saveSignalProgress, setState
 } from './database.js';
 
 const API_HOSTS = (process.env.BINANCE_API_HOSTS || 'https://api.binance.com,https://api1.binance.com,https://api2.binance.com')
@@ -74,7 +74,7 @@ async function analyse(symbol, change24h, inTop100) {
     confidence: confidence(change1h, volumeSpike, breakout, change24h, volume1h) };
 }
 function updateOpenSignals(tickerBySymbol, now) {
-  const active = getActiveSignals();
+  const active = getMonitoredSignals(now, EVALUATION_MINUTES);
   for (const signal of active) {
     const ticker = tickerBySymbol.get(signal.symbol);
     if (!ticker || !(ticker.price > 0)) continue;
@@ -130,7 +130,7 @@ export async function runScan() {
     const now = Date.now();
     // Use the full 24h ticker snapshot to monitor existing signals, even when a coin
     // is no longer part of the current analysis candidate set.
-    updateOpenSignals(new Map(eligible.map(t => [t.symbol, t])), now);
+    updateOpenSignals(new Map(tickers.map(t => [t.symbol, { price: Number(t.lastPrice) || 0 }])), now);
     const existing = getSignals({ limit: 1000 });
     for (const row of analysed.filter(item => item.pump)) {
       const latest = existing.find(s => s.symbol === row.symbol);
