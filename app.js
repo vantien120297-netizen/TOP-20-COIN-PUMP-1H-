@@ -5,6 +5,143 @@ let scanning = false;
 let alerted = new Set();
 let latestAnalysed = [];
 
+const DB_NAME = 'radar-pump-history';
+const DB_VERSION = 1;
+const WIN_TARGET = 3;
+const LOSS_LIMIT = -2;
+const EVALUATION_MINUTES = 60;
+function openSignalDB() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains('signals')) {
+        const store = db.createObjectStore('signals', { keyPath: 'id' });
+        store.createIndex('createdAt', 'createdAt');
+        store.createIndex('symbol', 'symbol');
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+async function readSignals() {
+  const db = await openSignalDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('signals', 'readonly');
+    const req = tx.objectStore('signals').getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+    tx.oncomplete = () => db.close();
+  });
+}
+async function writeSignal(signal) {
+  const db = await openSignalDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('signals', 'readwrite');
+    tx.objectStore('signals').put(signal);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  });
+}
+function percentMove(price, entry) { return entry > 0 ? (price / entry - 1) * 100 : 0; }
+async function updateSignalHistory(rows) {
+  const now = Date.now();
+  const bySymbol = new Map(rows.map(row => [row.symbol, row]));
+  const signals = await readSignals();
+  for (const signal of signals) {
+    if (signal.monitoringComplete) continue;
+    const row = bySymbol.get(signal.symbol);
+    if (!row) continue;
+    const move = percentMove(row.price, signal.entryPrice);
+    signal.maxMove = Math.max(signal.maxMove ?? 0, move);
+    signal.minMove = Math.min(signal.minMove ?? 0, move);
+    const elapsed = (now - signal.createdAt) / 60000;
+    for (const minute of [15, 30, 60]) {
+      if (elapsed >= minute && signal.checkpoints[String(minute)] === null) {
+        signal.checkpoints[String(minute)] = { at: now, price: row.price, changePct: move };
+      }
+    }
+    if (!signal.firstHit && move >= WIN_TARGET) signal.firstHit = { outcome: 'WIN', at: now, move };
+    if (!signal.firstHit && move <= LOSS_LIMIT) signal.firstHit = { outcome: 'LOSS', at: now, move };
+    if (signal.firstHit) {
+      signal.outcome = signal.firstHit.outcome;
+      signal.outcomeAt = signal.firstHit.at;
+    } else if (elapsed >= EVALUATION_MINUTES && signal.outcome === 'PENDING') {
+      signal.outcome = 'EXPIRED';
+      signal.outcomeAt = now;
+    }
+    if (elapsed >= EVALUATION_MINUTES) signal.monitoringComplete = true;
+    signal.lastObservedAt = now;
+    await writeSignal(signal);
+  }
+  for (const row of rows.filter(item => item.pump)) {
+    const recent = signals
+      .filter(item => item.symbol === row.symbol)
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
+    if (recent && now - recent.createdAt < EVALUATION_MINUTES * 60000) continue;
+    const signal = {
+      id: row.symbol + '_' + now,
+      symbol: row.symbol,
+      createdAt: now,
+      entryPrice: row.price,
+      change1h: row.change1h,
+      change24h: row.change24h,
+      volumeSpike: row.volumeSpike,
+      volume1h: row.volume1h,
+      radarScore: row.score,
+      confidenceScore: row.confidence,
+      breakout: row.breakout,
+      outcome: 'PENDING',
+      outcomeAt: null,
+      monitoringComplete: false,
+      maxMove: 0,
+      minMove: 0,
+      firstHit: null,
+      lastObservedAt: now,
+      checkpoints: { '15': null, '30': null, '60': null }
+    };
+    await writeSignal(signal);
+    signals.push(signal);
+  }
+  renderPerformance();
+}
+function renderPerformance() {
+  readSignals().then(signals => {
+    const wins = signals.filter(s => s.outcome === 'WIN').length;
+    const losses = signals.filter(s => s.outcome === 'LOSS').length;
+    const pending = signals.filter(s => s.outcome === 'PENDING').length;
+    const expired = signals.filter(s => s.outcome === 'EXPIRED').length;
+    const decided = wins + losses;
+    const rate = decided ? (wins / decided * 100).toFixed(1) + '%' : '—';
+    $('historyTotal').textContent = signals.length;
+    $('historyRate').textContent = rate;
+    $('historyWins').textContent = wins;
+    $('historyLosses').textContent = losses;
+    $('historyPending').textContent = pending;
+    $('historySample').textContent = 'Mẫu đã kết luận: ' + decided + ' · Chưa chạm ngưỡng: ' + expired;
+    const recent = [...signals].sort((a,b)=>b.createdAt-a.createdAt).slice(0,25);
+    $('historyRows').innerHTML = recent.length ? recent.map(s => {
+      const outcome = s.outcome === 'WIN' ? '<span class="outcome win">THÀNH CÔNG</span>' :
+        s.outcome === 'LOSS' ? '<span class="outcome loss">THẤT BẠI</span>' :
+        s.outcome === 'EXPIRED' ? '<span class="outcome expired">HẾT 60 PHÚT</span>' :
+        '<span class="outcome pending">ĐANG THEO DÕI</span>';
+      const dt = new Date(s.createdAt).toLocaleString('vi-VN', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
+      return '<tr><td>' + s.symbol.replace('USDT','') + '</td><td>' + dt + '</td><td>' + formatPrice(s.entryPrice) + '</td><td>' + s.radarScore + '</td><td>' + s.confidenceScore + '</td><td>' + (s.maxMove ?? 0).toFixed(2) + '% / ' + (s.minMove ?? 0).toFixed(2) + '%</td><td>' + outcome + '</td></tr>';
+    }).join('') : '<tr><td colspan="7" class="history-empty">Chưa có tín hiệu PUMP được lưu. Lịch sử bắt đầu từ lần quét sau khi cập nhật.</td></tr>';
+  }).catch(error => { $('historyRows').innerHTML = '<tr><td colspan="7">Không đọc được cơ sở dữ liệu: ' + error.message + '</td></tr>'; });
+}
+function exportSignalHistory() {
+  readSignals().then(signals => {
+    const columns = ['symbol','createdAt','entryPrice','change1h','volumeSpike','radarScore','confidenceScore','outcome','maxMove','minMove','15m','30m','60m'];
+    const rows = signals.map(s => [s.symbol,new Date(s.createdAt).toISOString(),s.entryPrice,s.change1h,s.volumeSpike,s.radarScore,s.confidenceScore,s.outcome,s.maxMove,s.minMove,s.checkpoints['15']?.changePct ?? '',s.checkpoints['30']?.changePct ?? '',s.checkpoints['60']?.changePct ?? '']);
+    const csv = [columns, ...rows].map(row => row.map(value => '"' + String(value ?? '').replace(/"/g,'""') + '"').join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], {type:'text/csv;charset=utf-8'}));
+    const link = document.createElement('a'); link.href = url; link.download = 'RADAR_PUMP_HISTORY.csv'; link.click(); URL.revokeObjectURL(url);
+  });
+}
+
+
 async function get(path) {
   let lastError;
   for (const base of API) {
@@ -149,6 +286,7 @@ async function scan() {
     })).filter(Boolean).sort((a,b)=>b.change1h-a.change1h);
     latestAnalysed = analysed; $('pumps').textContent = analysed.filter(c=>c.pump).length;
     renderFilteredLists(); notifyAndroidV2Style(analysed);
+    await updateSignalHistory(analysed);
     $('status').textContent = 'BINANCE LIVE'; $('dot').parentElement.classList.add('ok');
     $('updated').textContent = 'Cập nhật ' + new Date().toLocaleTimeString('vi-VN') + ' · tự quét sau 60 giây';
   } catch (error) {
@@ -164,3 +302,5 @@ $('notify').addEventListener('click', enableNotifications);
 scan();
 window.setInterval(() => { if (document.visibilityState === 'visible') scan(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scan(); });
+$('exportHistory').addEventListener('click', exportSignalHistory);
+renderPerformance();
