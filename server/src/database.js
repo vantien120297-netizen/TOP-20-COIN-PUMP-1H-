@@ -75,8 +75,9 @@ export function getSignals({ limit = 100, outcome, symbol } = {}) {
     lastObservedAt: row.last_observed_at, checkpoints: JSON.parse(row.checkpoints || '{}')
   }));
 }
-export function getActiveSignals() {
-  return db.prepare("SELECT * FROM signals WHERE outcome='PENDING' ORDER BY created_at ASC").all();
+export function getMonitoredSignals(now, minutes = 60) {
+  const cutoff = now - minutes * 60000;
+  return db.prepare('SELECT * FROM signals WHERE created_at >= ? ORDER BY created_at ASC').all(cutoff);
 }
 export function saveSignalProgress(signal) { updateSignal.run(signal); }
 export function getPerformance() {
