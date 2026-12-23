@@ -33,6 +33,11 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_signals_created ON signals(created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_signals_symbol ON signals(symbol);
   CREATE INDEX IF NOT EXISTS idx_signals_outcome ON signals(outcome);
+  CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint TEXT PRIMARY KEY,
+    subscription TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS system_state (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -101,5 +106,17 @@ export function setState(key, value) {
 export function getState(key) {
   const row = db.prepare('SELECT value FROM system_state WHERE key=?').get(key);
   return row ? JSON.parse(row.value) : null;
+}
+
+export function savePushSubscription(subscription) {
+  db.prepare('INSERT INTO push_subscriptions(endpoint,subscription,created_at) VALUES(?,?,?) ON CONFLICT(endpoint) DO UPDATE SET subscription=excluded.subscription')
+    .run(subscription.endpoint, JSON.stringify(subscription), Date.now());
+}
+export function getPushSubscriptions() {
+  return db.prepare('SELECT endpoint,subscription FROM push_subscriptions').all()
+    .map(row => ({ endpoint: row.endpoint, subscription: JSON.parse(row.subscription) }));
+}
+export function deletePushSubscription(endpoint) {
+  return db.prepare('DELETE FROM push_subscriptions WHERE endpoint=?').run(endpoint).changes > 0;
 }
 export function closeDatabase() { db.close(); }
