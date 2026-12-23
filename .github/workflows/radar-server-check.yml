@@ -1,11 +1,13 @@
 name: RADAR Server Checks
 on:
   push:
-    branches: [main, v2.3-radar-server]
+    branches: [main, v2.3-radar-server, v2.4-iphone-web-push]
     paths:
       - 'server/**'
       - 'app.js'
       - 'index.html'
+      - 'push.js'
+      - 'sw.js'
       - '.github/workflows/radar-server-check.yml'
   pull_request:
     paths:
@@ -36,3 +38,5 @@ jobs:
         with:
           node-version: 22
       - run: node --check app.js
+      - run: node --check push.js
+      - run: node --check sw.js
