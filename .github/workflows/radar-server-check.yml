@@ -1,0 +1,38 @@
+name: RADAR Server Checks
+on:
+  push:
+    branches: [main, v2.3-radar-server]
+    paths:
+      - 'server/**'
+      - 'app.js'
+      - 'index.html'
+      - '.github/workflows/radar-server-check.yml'
+  pull_request:
+    paths:
+      - 'server/**'
+      - 'app.js'
+      - 'index.html'
+      - '.github/workflows/radar-server-check.yml'
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run check
+      - run: docker build -t top20-radar-server:test .
+
+  frontend-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check app.js

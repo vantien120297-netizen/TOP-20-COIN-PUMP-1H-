@@ -1,6 +1,10 @@
 // iOS PWA port of TOP20 COIN PUMP 1H Android V2 with V2.1 signal filters.
 const $ = id => document.getElementById(id);
-const API = ['https://api.binance.com', 'https://api1.binance.com', 'https://api2.binance.com'];
+const API_BASE = 'https://top20coinpump1h.duckdns.org';
+let serverTop20 = [];
+let serverEarly = [];
+let lastServerSignals = [];
+let lastPerformance = null;
 let scanning = false;
 let alerted = new Set();
 let latestAnalysed = [];
@@ -106,42 +110,50 @@ async function updateSignalHistory(rows) {
   }
   renderPerformance();
 }
-function renderPerformance() {
-  readSignals().then(signals => {
-    const wins = signals.filter(s => s.outcome === 'WIN').length;
-    const losses = signals.filter(s => s.outcome === 'LOSS').length;
-    const pending = signals.filter(s => s.outcome === 'PENDING').length;
-    const expired = signals.filter(s => s.outcome === 'EXPIRED').length;
-    const decided = wins + losses;
-    const rate = decided ? (wins / decided * 100).toFixed(1) + '%' : '—';
-    $('historyTotal').textContent = signals.length;
-    $('historyRate').textContent = rate;
-    $('historyWins').textContent = wins;
-    $('historyLosses').textContent = losses;
-    $('historyPending').textContent = pending;
-    $('historySample').textContent = 'Mẫu đã kết luận: ' + decided + ' · Chưa chạm ngưỡng: ' + expired;
-    const recent = [...signals].sort((a,b)=>b.createdAt-a.createdAt).slice(0,25);
+
+async function serverGet(path) {
+  const response = await fetch(API_BASE + path, { cache: 'no-store', headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error(`RADAR SERVER HTTP ${response.status}`);
+  return response.json();
+}
+async function renderPerformance() {
+  try {
+    const [performance, history] = await Promise.all([
+      serverGet('/api/performance'),
+      serverGet('/api/signals?limit=100')
+    ]);
+    lastPerformance = performance;
+    lastServerSignals = history.signals || [];
+    $('historyTotal').textContent = performance.total ?? 0;
+    $('historyRate').textContent = performance.winRate == null ? '—' : Number(performance.winRate).toFixed(1) + '%';
+    $('historyWins').textContent = performance.wins ?? 0;
+    $('historyLosses').textContent = performance.losses ?? 0;
+    $('historyPending').textContent = performance.pending ?? 0;
+    $('historySample').textContent = 'Đã kết luận: ' + (performance.decided ?? 0) + ' · Hết hạn: ' + (performance.expired ?? 0) + ' · Dữ liệu lưu tập trung trên AWS';
+    const recent = [...lastServerSignals].sort((a,b)=>b.createdAt-a.createdAt).slice(0,25);
     $('historyRows').innerHTML = recent.length ? recent.map(s => {
       const outcome = s.outcome === 'WIN' ? '<span class="outcome win">THÀNH CÔNG</span>' :
         s.outcome === 'LOSS' ? '<span class="outcome loss">THẤT BẠI</span>' :
         s.outcome === 'EXPIRED' ? '<span class="outcome expired">HẾT 60 PHÚT</span>' :
         '<span class="outcome pending">ĐANG THEO DÕI</span>';
       const dt = new Date(s.createdAt).toLocaleString('vi-VN', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
-      return '<tr><td>' + s.symbol.replace('USDT','') + '</td><td>' + dt + '</td><td>' + formatPrice(s.entryPrice) + '</td><td>' + s.radarScore + '</td><td>' + s.confidenceScore + '</td><td>' + (s.maxMove ?? 0).toFixed(2) + '% / ' + (s.minMove ?? 0).toFixed(2) + '%</td><td>' + outcome + '</td></tr>';
-    }).join('') : '<tr><td colspan="7" class="history-empty">Chưa có tín hiệu PUMP được lưu. Lịch sử bắt đầu từ lần quét sau khi cập nhật.</td></tr>';
-  }).catch(error => { $('historyRows').innerHTML = '<tr><td colspan="7">Không đọc được cơ sở dữ liệu: ' + error.message + '</td></tr>'; });
+      return '<tr><td>' + s.symbol.replace('USDT','') + '</td><td>' + dt + '</td><td>' + formatPrice(s.entryPrice) + '</td><td>' + s.radarScore + '</td><td>' + s.confidenceScore + '</td><td>' + Number(s.maxMove ?? 0).toFixed(2) + '% / ' + Number(s.minMove ?? 0).toFixed(2) + '%</td><td>' + outcome + '</td></tr>';
+    }).join('') : '<tr><td colspan="7" class="history-empty">Máy chủ chưa ghi nhận tín hiệu nào.</td></tr>';
+  } catch (error) {
+    $('historyRows').innerHTML = '<tr><td colspan="7">Không tải được lịch sử máy chủ: ' + error.message + '</td></tr>';
+    $('historySample').textContent = 'Chưa kết nối được dữ liệu hiệu suất từ AWS.';
+  }
 }
 function exportSignalHistory() {
-  readSignals().then(signals => {
-    const columns = ['symbol','createdAt','entryPrice','change1h','volumeSpike','radarScore','confidenceScore','outcome','maxMove','minMove','15m','30m','60m'];
-    const rows = signals.map(s => [s.symbol,new Date(s.createdAt).toISOString(),s.entryPrice,s.change1h,s.volumeSpike,s.radarScore,s.confidenceScore,s.outcome,s.maxMove,s.minMove,s.checkpoints['15']?.changePct ?? '',s.checkpoints['30']?.changePct ?? '',s.checkpoints['60']?.changePct ?? '']);
+  serverGet('/api/signals?limit=1000').then(data => {
+    const signals = data.signals || [];
+    const columns = ['symbol','createdAt','entryPrice','change1h','change24h','volumeSpike','radarScore','confidenceScore','outcome','maxMove','minMove','15m','30m','60m'];
+    const rows = signals.map(s => [s.symbol,new Date(s.createdAt).toISOString(),s.entryPrice,s.change1h,s.change24h,s.volumeSpike,s.radarScore,s.confidenceScore,s.outcome,s.maxMove,s.minMove,s.checkpoints?.['15']?.changePct ?? '',s.checkpoints?.['30']?.changePct ?? '',s.checkpoints?.['60']?.changePct ?? '']);
     const csv = [columns, ...rows].map(row => row.map(value => '"' + String(value ?? '').replace(/"/g,'""') + '"').join(',')).join('\n');
     const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], {type:'text/csv;charset=utf-8'}));
-    const link = document.createElement('a'); link.href = url; link.download = 'RADAR_PUMP_HISTORY.csv'; link.click(); URL.revokeObjectURL(url);
-  });
+    const link = document.createElement('a'); link.href = url; link.download = 'RADAR_PUMP_HISTORY_AWS.csv'; link.click(); URL.revokeObjectURL(url);
+  }).catch(error => { $('updated').textContent = 'Không xuất được lịch sử: ' + error.message; });
 }
-
-
 async function get(path) {
   let lastError;
   for (const base of API) {
@@ -189,10 +201,11 @@ function passesFilters(coin) {
     (confidence === 'ALL' || coin.confidence >= Number(confidence));
 }
 function renderFilteredLists() {
-  const rows = latestAnalysed.filter(passesFilters);
-  renderList('top', rows.slice(0, 20));
-  renderList('early', rows.filter(coin => coin.early).slice(0, 10), true);
-  $('filterCount').textContent = `Đang hiển thị ${rows.length}/${latestAnalysed.length} coin sau lọc`;
+  const top = serverTop20.filter(passesFilters);
+  const early = serverEarly.filter(passesFilters);
+  renderList('top', top.slice(0, 20));
+  renderList('early', early.slice(0, 10), true);
+  $('filterCount').textContent = `TOP ${top.length}/20 · EARLY ${early.length}/10`;
 }
 async function analyse(symbol, change24h, inTop100) {
   const candles = await get(`/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=1m&limit=106`);
@@ -263,37 +276,38 @@ function notifyAndroidV2Style(rows) {
   }
   alerted = current;
 }
+
 async function scan() {
-  if (scanning) return; scanning = true;
-  $('status').textContent = 'ĐANG QUÉT'; $('dot').parentElement.classList.remove('ok');
+  if (scanning) return;
+  scanning = true;
+  $('status').textContent = 'ĐỒNG BỘ AWS';
+  $('dot').parentElement.classList.remove('ok');
   try {
-    const [info, tickers] = await Promise.all([get('/api/v3/exchangeInfo'), get('/api/v3/ticker/24hr')]);
-    const allowed = new Set(info.symbols.filter(s => {
-      const spotAllowed = s.isSpotTradingAllowed === undefined ? true : !!s.isSpotTradingAllowed;
-      const leveraged = ['UPUSDT', 'DOWNUSDT', 'BULLUSDT', 'BEARUSDT'].some(suffix => (s.symbol || '').endsWith(suffix));
-      return s.status === 'TRADING' && s.quoteAsset === 'USDT' && spotAllowed && !leveraged;
-    }).map(s => s.symbol));
-    const eligible = tickers.map(t => ({ symbol: t.symbol, change24h: Number(t.priceChangePercent) || 0, quoteVolume: Number(t.quoteVolume) || 0 }))
-      .filter(t => allowed.has(t.symbol) && t.quoteVolume >= 100000);
-    const top100 = [...eligible].sort((a,b) => b.change24h-a.change24h).slice(0,100);
-    const highLiquidity = [...eligible].sort((a,b) => b.quoteVolume-a.quoteVolume).slice(0,80);
-    const topSet = new Set(top100.map(t => t.symbol));
-    const bySymbol = new Map(eligible.map(t => [t.symbol,t]));
-    const candidates = [...new Set([...top100.map(t=>t.symbol),...highLiquidity.map(t=>t.symbol)])];
-    $('scanned').textContent = candidates.length;
-    const analysed = (await pool(candidates, 8, symbol => {
-      const ticker = bySymbol.get(symbol); return analyse(symbol, ticker ? ticker.change24h : 0, topSet.has(symbol));
-    })).filter(Boolean).sort((a,b)=>b.change1h-a.change1h);
-    latestAnalysed = analysed; $('pumps').textContent = analysed.filter(c=>c.pump).length;
-    renderFilteredLists(); notifyAndroidV2Style(analysed);
-    await updateSignalHistory(analysed);
-    $('status').textContent = 'BINANCE LIVE'; $('dot').parentElement.classList.add('ok');
-    $('updated').textContent = 'Cập nhật ' + new Date().toLocaleTimeString('vi-VN') + ' · tự quét sau 60 giây';
+    const [market, status] = await Promise.all([
+      serverGet('/api/market'),
+      serverGet('/api/status')
+    ]);
+    serverTop20 = Array.isArray(market.top20) ? market.top20 : [];
+    serverEarly = Array.isArray(market.early) ? market.early : [];
+    latestAnalysed = [...serverTop20, ...serverEarly];
+    $('scanned').textContent = market.analysed ?? market.candidates ?? '—';
+    $('pumps').textContent = market.pumpCount ?? 0;
+    renderFilteredLists();
+    const notifyRows = [...serverTop20, ...serverEarly];
+    notifyAndroidV2Style(notifyRows);
+    await renderPerformance();
+    $('status').textContent = status.server?.state === 'online' ? 'AWS SERVER LIVE' : 'SERVER ' + String(status.server?.state || 'UNKNOWN').toUpperCase();
+    $('dot').parentElement.classList.toggle('ok', status.server?.state === 'online');
+    const stamp = market.updatedAt ? new Date(market.updatedAt).toLocaleTimeString('vi-VN') : '—';
+    const interval = Math.round((status.config?.intervalMs || 60000) / 1000);
+    $('updated').textContent = 'AWS cập nhật ' + stamp + ' · máy chủ tự quét mỗi ' + interval + ' giây';
   } catch (error) {
-    $('status').textContent = 'LỖI KẾT NỐI';
-    $('updated').textContent = 'Không lấy được dữ liệu: ' + error.message + ' · Nhấn QUÉT NGAY để thử lại';
+    $('status').textContent = 'MẤT KẾT NỐI AWS';
+    $('updated').textContent = 'Không lấy được dữ liệu máy chủ: ' + error.message;
     $('dot').parentElement.classList.remove('ok');
-  } finally { scanning = false; }
+  } finally {
+    scanning = false;
+  }
 }
 $('refresh').addEventListener('click', scan);
 $('strengthFilter').addEventListener('change', renderFilteredLists);
@@ -303,4 +317,3 @@ scan();
 window.setInterval(() => { if (document.visibilityState === 'visible') scan(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scan(); });
 $('exportHistory').addEventListener('click', exportSignalHistory);
-renderPerformance();
