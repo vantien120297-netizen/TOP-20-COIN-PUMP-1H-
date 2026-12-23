@@ -4,6 +4,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { getSignals, getPerformance, getState, closeDatabase } from './database.js';
 import { runScan, startScanner, stopScanner, scannerConfig } from './scanner.js';
+import { savePushSubscription, deletePushSubscription } from './database.js';
+import { getPublicPushKey, startPushMonitor, stopPushMonitor, sendPushToAll } from './push.js';
 
 const app = express();
 const port = Number(process.env.PORT) || 8080;
@@ -17,6 +19,36 @@ app.use(cors({ origin(origin, callback) {
 } }));
 app.use(express.json({ limit: '32kb' }));
 
+app.get('/api/push/public-key', (_req, res) => {
+  const key = getPublicPushKey();
+  if (!key) return res.status(503).json({ error: 'Web Push chưa được cấu hình VAPID trên máy chủ.' });
+  res.json({ publicKey: key });
+});
+app.post('/api/push/subscribe', (req, res) => {
+  const subscription = req.body?.subscription;
+  if (!subscription || typeof subscription.endpoint !== 'string' ||
+      !subscription.endpoint.startsWith('https://') ||
+      typeof subscription.keys?.p256dh !== 'string' || typeof subscription.keys?.auth !== 'string') {
+    return res.status(400).json({ error: 'Push subscription không hợp lệ.' });
+  }
+  if (!getPublicPushKey()) return res.status(503).json({ error: 'Web Push chưa được cấu hình trên máy chủ.' });
+  savePushSubscription(subscription);
+  res.status(201).json({ ok: true, message: 'Đã đăng ký nhận thông báo.' });
+});
+app.post('/api/push/unsubscribe', (req, res) => {
+  const endpoint = req.body?.endpoint;
+  if (typeof endpoint !== 'string' || !endpoint.startsWith('https://')) {
+    return res.status(400).json({ error: 'Endpoint không hợp lệ.' });
+  }
+  deletePushSubscription(endpoint);
+  res.json({ ok: true });
+});
+app.post('/api/push/test', async (req, res) => {
+  const token = process.env.ADMIN_TOKEN;
+  if (!token || req.get('authorization') !== `Bearer ${token}`) return res.status(401).json({ error: 'Unauthorized' });
+  try { res.json(await sendPushToAll({ title: 'TOP 20 COIN PUMP 1H', body: 'Thông báo thử nghiệm từ RADAR SERVER.', url: '/', tag: 'radar-test-' + Date.now() })); }
+  catch (error) { res.status(502).json({ error: 'Không gửi được push notification.' }); }
+});
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'top20-radar-server', time: Date.now() }));
 app.get('/api/status', (_req, res) => {
   res.json({ server: getState('server_status') || { state: 'starting' }, lastScan: getState('last_scan'), config: scannerConfig() });
@@ -49,10 +81,12 @@ app.use((error, _req, res, _next) => {
 const server = app.listen(port, '0.0.0.0', () => {
   console.log(`[radar-server] listening on :${port}`);
   startScanner();
+  startPushMonitor();
 });
 function shutdown() {
   console.log('[radar-server] shutting down');
   stopScanner();
+  stopPushMonitor();
   server.close(() => { closeDatabase(); process.exit(0); });
   setTimeout(() => process.exit(1), 10000).unref();
 }
