@@ -11,7 +11,7 @@
 <header><div><div class="brand">TOP 20 COIN PUMP <span>1H</span></div><div class="subbrand">RADAR PRO · BINANCE SPOT</div></div><div class="status"><i id="dot"></i><span id="status">ĐANG KHỞI TẠO</span></div></header>
 <main>
 <section class="metrics"><div class="metric"><small>COIN ĐANG QUÉT</small><b id="scanned">—</b></div><div class="metric"><small>TÍN HIỆU PUMP</small><b id="pumps" class="green">—</b></div><div class="metric"><small>CHU KỲ QUÉT</small><b>60s</b></div></section>
-<div class="toolbar"><span id="updated">Chưa có dữ liệu</span><div class="actions"><button id="notify">BẬT THÔNG BÁO</button><button id="refresh">QUÉT NGAY ↻</button></div></div>
+<div class="toolbar"><span id="updated">Chưa có dữ liệu</span><div class="actions"><button id="notify">BẬT THÔNG BÁO</button><button id="refresh">LÀM MỚI ↻</button></div></div>
 <section class="filters"><div class="section-title"><span>🎚️ BỘ LỌC TÍN HIỆU</span><small id="filterCount">Chưa có dữ liệu</small></div>
 <div class="filter-grid">
 <label>Độ mạnh<select id="strengthFilter"><option value="ALL">Tất cả mức độ</option><option value="RẤT MẠNH">Rất mạnh · 80–100</option><option value="MẠNH">Mạnh · 65–79</option><option value="TRUNG BÌNH">Trung bình · 50–64</option><option value="YẾU">Yếu · dưới 50</option></select></label>
@@ -32,7 +32,7 @@
   <p class="filter-note" id="historySample">Tỷ lệ tính trên tín hiệu đã kết luận, không tính tín hiệu đang theo dõi.</p>
   <div class="history-actions"><button id="exportHistory">XUẤT LỊCH SỬ CSV</button><span>Lịch sử đồng bộ tập trung từ AWS</span></div>
   <div class="history-table-wrap"><table class="history-table"><thead><tr><th>Coin</th><th>Thời điểm</th><th>Giá vào</th><th>Radar</th><th>Confidence</th><th>MFE / MAE</th><th>Kết quả</th></tr></thead><tbody id="historyRows"><tr><td colspan="7">Đang tải lịch sử…</td></tr></tbody></table></div>
-  <p class="filter-note">Quy tắc đánh giá: thành công khi giá quan sát tăng +3% trước khi giảm -2%; thất bại khi giảm -2% trước khi tăng +3%. Hết 60 phút chưa chạm ngưỡng được ghi là hết hạn, không tính vào tỷ lệ thắng. Mốc giá được ghi theo chu kỳ quét 60 giây khi ứng dụng hoạt động.</p>
+  <p class="filter-note">Quy tắc đánh giá: thành công khi giá quan sát tăng +3% trước khi giảm -2%; thất bại khi giảm -2% trước khi tăng +3%. Hết 60 phút chưa chạm ngưỡng được ghi là hết hạn, không tính vào tỷ lệ thắng. Máy chủ AWS ghi nhận giá theo chu kỳ quét 60 giây độc lập với trạng thái mở/đóng của ứng dụng.</p>
 </section>
 <section class="legend"><b>QUY TẮC RADAR</b><p><em>PUMP:</em> tăng ≥ 5%/1H và Volume Spike ≥ 2x.</p><p><em>EARLY:</em> tăng ≥ 2%/1H, Volume Spike ≥ 2x, ngoài Top 100 tăng 24h.</p><p><em>BREAKOUT:</em> giá hiện tại vượt đỉnh 20 nến 1 phút đã đóng.</p><p>Radar Score 0–100 là điểm đánh giá theo quy tắc, không phải dự đoán chắc chắn.</p></section>
 <div id="alert" class="alert hidden"></div><div class="footnote">Dữ liệu công khai từ Binance. Không kết nối tài khoản, không đặt lệnh, không cần API key.</div>
