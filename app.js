@@ -149,8 +149,8 @@ function exportSignalHistory() {
     const signals = data.signals || [];
     const columns = ['symbol','createdAt','entryPrice','change1h','change24h','volumeSpike','radarScore','confidenceScore','outcome','maxMove','minMove','15m','30m','60m'];
     const rows = signals.map(s => [s.symbol,new Date(s.createdAt).toISOString(),s.entryPrice,s.change1h,s.change24h,s.volumeSpike,s.radarScore,s.confidenceScore,s.outcome,s.maxMove,s.minMove,s.checkpoints?.['15']?.changePct ?? '',s.checkpoints?.['30']?.changePct ?? '',s.checkpoints?.['60']?.changePct ?? '']);
-    const csv = [columns, ...rows].map(row => row.map(value => '"' + String(value ?? '').replace(/"/g,'""') + '"').join(',')).join('\\n');
-    const url = URL.createObjectURL(new Blob(['\\uFEFF' + csv], {type:'text/csv;charset=utf-8'}));
+    const csv = [columns, ...rows].map(row => row.map(value => '"' + String(value ?? '').replace(/"/g,'""') + '"').join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], {type:'text/csv;charset=utf-8'}));
     const link = document.createElement('a'); link.href = url; link.download = 'RADAR_PUMP_HISTORY_AWS.csv'; link.click(); URL.revokeObjectURL(url);
   }).catch(error => { $('updated').textContent = 'Không xuất được lịch sử: ' + error.message; });
 }
