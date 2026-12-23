@@ -1,4 +1,4 @@
-# TOP 20 COIN PUMP 1H – RADAR SERVER V2.3
+# TOP 20 COIN PUMP 1H – RADAR SERVER V2.4
 
 Máy chủ trung gian chạy độc lập với GitHub Pages/PWA. Scanner tự chạy ngay khi server khởi động và lặp theo `SCAN_INTERVAL_MS` (mặc định 60 giây).
 
@@ -10,6 +10,8 @@ Máy chủ trung gian chạy độc lập với GitHub Pages/PWA. Scanner tự c
 - Đánh giá WIN +3% trước LOSS -2%; hết 60 phút là EXPIRED.
 - API: `/health`, `/api/status`, `/api/market`, `/api/signals`, `/api/performance`.
 - `POST /api/scan` được bảo vệ bằng ADMIN_TOKEN.
+- Web Push cho PWA iPhone: đăng ký subscription, lưu trên SQLite và gửi cảnh báo khi xuất hiện tín hiệu PUMP mới.
+- API push: `GET /api/push/public-key`, `POST /api/push/subscribe`, `POST /api/push/unsubscribe`, `POST /api/push/test` (ADMIN_TOKEN).
 
 ## Cấu trúc
 ```
@@ -34,13 +36,16 @@ Yêu cầu đề xuất: Ubuntu 24.04 LTS, 2 vCPU, 4 GB RAM, SSD 40 GB; Docker E
 2. Tạo cấu hình:
    `cp .env.example .env`
 3. Đổi ADMIN_TOKEN thành chuỗi bí mật dài, ngẫu nhiên. Không commit file .env.
-4. Cài và chạy:
+4. Tạo cặp khóa VAPID:
+   `npx web-push generate-vapid-keys`
+5. Điền `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` và `VAPID_SUBJECT` vào `.env`. Giữ kín `VAPID_PRIVATE_KEY`, không gửi lên GitHub hoặc chat.
+6. Cài và chạy:
    `docker compose up -d --build`
-5. Kiểm tra:
+7. Kiểm tra:
    `docker compose ps`
    `curl http://127.0.0.1:8080/health`
    `curl http://127.0.0.1:8080/api/status`
-6. Xem log:
+8. Xem log:
    `docker compose logs -f --tail=100 radar-server`
 
 Container tự khởi động lại sau reboot nhờ `restart: unless-stopped`. Database nằm trong Docker volume, không nằm trong container.
@@ -53,9 +58,16 @@ Container tự khởi động lại sau reboot nhờ `restart: unless-stopped`. 
 - `GET /api/performance`: tổng tín hiệu, WIN, LOSS, PENDING, EXPIRED và win rate.
 - `POST /api/scan`: quét thủ công; header `Authorization: Bearer <ADMIN_TOKEN>`.
 
+## Bật thông báo trên iPhone
+1. Cập nhật server theo các bước ở phần triển khai và bảo đảm `GET /api/push/public-key` trả về `publicKey`.
+2. Mở GitHub Pages bằng Safari trên iPhone, chọn Chia sẻ → Thêm vào Màn hình chính.
+3. Mở ứng dụng từ biểu tượng trên Màn hình chính (không chỉ mở tab Safari), nhấn `BẬT THÔNG BÁO` và cho phép Notifications.
+4. Giữ PWA đã cài trên iPhone; server AWS gửi push độc lập khi ứng dụng không mở. iOS/iPadOS cần phiên bản 16.4 trở lên và hỗ trợ Web Push cho web app đã thêm vào Màn hình chính.
+5. Để thử gửi thông báo, chạy trên server: `curl -X POST https://top20coinpump1h.duckdns.org/api/push/test -H 'Authorization: Bearer <ADMIN_TOKEN>'`.
+
 ## Quan trọng trước khi sử dụng
-- Đây là service backend độc lập; frontend GitHub Pages V2.2 chưa được chuyển sang đọc API server trong commit này. Cần bước tích hợp frontend sau khi VPS có URL HTTPS.
-- Chưa tích hợp Firebase FCM/Web Push. Máy chủ hiện quét và lưu dữ liệu; chưa gửi push notification tới iPhone.
+- Frontend sử dụng API server HTTPS `https://top20coinpump1h.duckdns.org`.
+- Push chỉ gửi khi phát hiện một coin mới thỏa điều kiện PUMP trong danh sách dữ liệu quét. Trình duyệt phải đăng ký subscription thành công và VAPID phải được cấu hình.
 - Đánh giá kết quả dựa trên snapshot mỗi chu kỳ quét, không phải tick-by-tick; nếu trong khoảng giữa hai snapshot giá chạm cả hai ngưỡng thì không xác định được thứ tự chính xác.
 - Dữ liệu lịch sử mới bắt đầu khi server chạy; không có dữ liệu hồi tố.
 - Radar Score/Confidence Score giữ nguyên heuristic V2.2, chưa phải xác suất thắng/backtest.
