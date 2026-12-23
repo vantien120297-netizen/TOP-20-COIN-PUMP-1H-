@@ -10,6 +10,8 @@ on:
   pull_request:
     paths:
       - 'server/**'
+      - 'app.js'
+      - 'index.html'
       - '.github/workflows/radar-server-check.yml'
 jobs:
   syntax:
