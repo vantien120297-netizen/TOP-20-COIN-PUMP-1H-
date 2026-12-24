@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS signals(id TEXT PRIMARY KEY,symbol TEXT NOT NULL,created_at INTEGER NOT NULL,entry_price REAL NOT NULL,change_1h REAL,change_24h REAL,volume_spike REAL,radar_score INTEGER,confidence_score INTEGER,early_score INTEGER,entry_low REAL,entry_high REAL,stop_loss REAL,tp1 REAL,tp2 REAL,outcome TEXT DEFAULT 'PENDING',outcome_at INTEGER,max_move REAL DEFAULT 0,min_move REAL DEFAULT 0,last_price REAL,first_hit TEXT);
+CREATE INDEX IF NOT EXISTS signals_created ON signals(created_at DESC);
+CREATE TABLE IF NOT EXISTS push_subscriptions(endpoint TEXT PRIMARY KEY,subscription TEXT NOT NULL,created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS app_state(key TEXT PRIMARY KEY,value TEXT NOT NULL);
