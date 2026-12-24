@@ -1,0 +1,12 @@
+name = "top20-early-entry-api"
+main = "src.js"
+compatibility_date = "2026-12-24"
+[triggers]
+crons = ["*/2 * * * *"]
+[[d1_databases]]
+binding = "DB"
+database_name = "top20-radar-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+[vars]
+ALLOWED_ORIGINS = "https://vantien120297-netizen.github.io"
+PWA_URL = "https://vantien120297-netizen.github.io/TOP-20-COIN-PUMP-1H-/v2.5-cloudflare/"
