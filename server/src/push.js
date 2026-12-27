@@ -30,28 +30,44 @@ export async function sendPushToAll(payload) {
   return { sent };
 }
 
+// Notify once when a coin enters the +2% to under +5% 1H range.
+// At +5% or higher, mute that coin for the current move. It can alert again
+// only after its 1H change falls below +2% and later crosses +2% again.
 async function checkForNewPumpSignals() {
   const scan = getState('last_scan');
   if (!scan?.completedAt || !Array.isArray(scan.top20)) return;
-  const active = [...scan.top20, ...(scan.early || [])]
-    .filter(item => item.pump === true)
-    .map(item => item.symbol);
-  const current = [...new Set(active)].sort();
-  const previous = getState('push_active_symbols');
-  if (previous === null) {
-    setState('push_active_symbols', current);
-    return;
+
+  const visible = [...scan.top20, ...(scan.early || [])];
+  const previous = getState('push_2pct_1h_states');
+  const states = previous && typeof previous === 'object' && !Array.isArray(previous)
+    ? { ...previous }
+    : {};
+  const alerts = [];
+
+  for (const item of visible) {
+    if (!item?.symbol || !Number.isFinite(Number(item.change1h))) continue;
+    const symbol = item.symbol;
+    const change1h = Number(item.change1h);
+
+    if (change1h >= 5) {
+      states[symbol] = 'muted_at_5pct';
+    } else if (change1h >= 2) {
+      if (states[symbol] !== 'alerted') alerts.push({ symbol, change1h });
+      states[symbol] = 'alerted';
+    } else {
+      delete states[symbol];
+    }
   }
-  const old = new Set(Array.isArray(previous) ? previous : []);
-  const fresh = current.filter(symbol => !old.has(symbol));
-  setState('push_active_symbols', current);
-  if (!fresh.length) return;
+
+  setState('push_2pct_1h_states', states);
+  if (!alerts.length) return;
+
   await sendPushToAll({
-    title: '⚡ TOP 20 COIN PUMP 1H',
-    body: fresh.map(symbol => symbol + ' vừa đạt điều kiện PUMP ≥ 5%/1H').join(' · '),
+    title: '⚡ COIN TĂNG +2% TRONG 1H',
+    body: alerts.map(item => item.symbol + ' +' + item.change1h.toFixed(2) + '%/1H').join(' · '),
     url: '/',
-    tag: 'radar-pump-' + fresh.join('-'),
-    symbols: fresh,
+    tag: 'radar-2pct-1h-' + alerts.map(item => item.symbol).join('-'),
+    symbols: alerts.map(item => item.symbol),
     timestamp: Date.now()
   });
 }
